@@ -540,7 +540,6 @@ protected:
 	virtual void video_start() override ATTR_COLD;
 
 	DECLARE_MACHINE_START(cm99);
-	DECLARE_MACHINE_RESET(amaztsk);
 	DECLARE_MACHINE_START(cmtetrisb);
 	DECLARE_MACHINE_RESET(cmtetrisb);
 
@@ -579,14 +578,19 @@ private:
 	uint32_t screen_update_cmast91(screen_device &screen, bitmap_rgb32 &bitmap, const rectangle &cliprect);
 	void cmast91_palette(palette_device &palette) const ATTR_COLD;
 	void nfm_palette(palette_device &palette) const ATTR_COLD;
-	void amaztsk_map(address_map &map) ATTR_COLD;
-	void amaztsk_portmap(address_map &map) ATTR_COLD;
 
 	DECLARE_VIDEO_START(amaztsk);
+	DECLARE_MACHINE_RESET(amaztsk);
 	DECLARE_VIDEO_START(animalhs);
 	DECLARE_VIDEO_START(jkrmast);
 	DECLARE_VIDEO_START(pkrmast);
 
+	void amaztsk_outport0_w(uint8_t data);
+	void amaztsk_oki_bank_w(uint8_t data);
+	uint8_t m_amaztsk_prot[2] = { 0, 0 };
+
+	void amaztsk_map(address_map &map) ATTR_COLD;
+	void amaztsk_portmap(address_map &map) ATTR_COLD;
 	void amcoe1_portmap(address_map &map) ATTR_COLD;
 	void amcoe2_portmap(address_map &map) ATTR_COLD;
 	void animalhs_map(address_map &map) ATTR_COLD;
@@ -1650,7 +1654,7 @@ VIDEO_START_MEMBER(cmaster_state, amaztsk)
 	m_reel_tilemap[1]->set_scroll_cols(64);
 	m_reel_tilemap[2]->set_scroll_cols(64);
 
-//  m_reel_tilemap[0]->set_transparent_pen(15);
+	m_reel_tilemap[0]->set_transparent_pen(15);
 	m_reel_tilemap[1]->set_transparent_pen(15);
 	m_reel_tilemap[2]->set_transparent_pen(15);
 
@@ -1660,7 +1664,18 @@ VIDEO_START_MEMBER(cmaster_state, amaztsk)
 	m_fg_tilemap = &machine().tilemap().create(*m_gfxdecode, tilemap_get_info_delegate(*this, FUNC(cmaster_state::get_cherrym_fg_tile_info)), TILEMAP_SCAN_ROWS, 8, 8, 64, 32);
 	m_fg_tilemap->set_transparent_pen(0);
 
-//  m_enable_reg = 0x0b;
+	m_enable_reg = 0x0b;
+	m_amaztsk_prot[0] = 0;
+	m_amaztsk_prot[1] = 0;
+	save_item(NAME(m_amaztsk_prot));
+}
+
+MACHINE_RESET_MEMBER(cmaster_state, amaztsk)
+{
+	cmaster_state::machine_reset();
+	m_amaztsk_prot[0] = 0;
+	m_amaztsk_prot[1] = 0;
+	subdevice<okim6295_device>("oki")->set_rom_bank(1);
 }
 
 VIDEO_START_MEMBER(cmaster_state, animalhs)
@@ -2459,15 +2474,38 @@ uint32_t unkch_state::screen_update_unkchx(screen_device &screen, bitmap_rgb32 &
 	return 0;
 }
 
+void cmaster_state::amaztsk_outport0_w(uint8_t data)
+{
+	m_enable_reg = data;
+	if (!BIT(data, 0))
+		m_maincpu->set_input_line(0, CLEAR_LINE);
+
+	// Bit 7 (0xBB vs 0x0B) selects reel GFX bank 1 (attract/bonus portraits) vs bank 0 (gameplay symbols)
+	uint8_t const new_bank = BIT(data, 7);
+	if (m_reel_bank != new_bank)
+	{
+		m_reel_bank = new_bank;
+		for (auto &reel : m_reel_tilemap)
+		{
+			if (reel)
+				reel->mark_all_dirty();
+		}
+	}
+}
+
+void cmaster_state::amaztsk_oki_bank_w(uint8_t data)
+{
+	// Bit 0 is active-low: 0x00 selects the upper 256KB.
+	// 0x01 selects the lower 256KB.
+	subdevice<okim6295_device>("oki")->set_rom_bank((data & 1) ^ 1);
+}
+
 uint32_t cmaster_state::screen_update_amaztsk(screen_device &screen, bitmap_rgb32 &bitmap, const rectangle &cliprect)
 {
 	bitmap.fill(rgb_t::black(), cliprect);
-//  popmessage("screen update: %02x", m_enable_reg);
-	if (!(m_enable_reg & 0x01))
-		return 0;
 
-
-	if (m_enable_reg == 0x0b)
+	// Note: Bit 0 of m_enable_reg (Port 0x10) is VBLANK IRQ enable/acknowledge, NOT screen blanking.
+	if (m_enable_reg & 0x08)
 	{
 		for (int i = 0; i < 64; i++)
 		{
@@ -2476,31 +2514,38 @@ uint32_t cmaster_state::screen_update_amaztsk(screen_device &screen, bitmap_rgb3
 			m_reel_tilemap[2]->set_scrolly(i, m_reel_scroll[2][i]);
 		}
 
-		const rectangle visible1(0*8, (14+36)*8-1, 11*8,  (11+6)*8-1);
-
-		m_reel_tilemap[0]->draw(screen, bitmap, visible1, 0, 0);
-		m_reel_tilemap[1]->draw(screen, bitmap, cliprect, 0, 0);
-		m_fg_tilemap->draw(screen, bitmap, cliprect, 0, 0);
-		m_reel_tilemap[2]->draw(screen, bitmap, cliprect, 0, 0);
-
-	}
-
-	if (m_enable_reg == 0xbb)
-	{
-		for (int i = 0; i < 64; i++)
+		if (BIT(m_enable_reg, 7))
 		{
-			m_reel_tilemap[0]->set_scrolly(i, m_reel_scroll[0][i]);
-			m_reel_tilemap[1]->set_scrolly(i, m_reel_scroll[1][i]);
-			m_reel_tilemap[2]->set_scrolly(i, m_reel_scroll[2][i]);
+			m_reel_tilemap[0]->draw(screen, bitmap, cliprect, TILEMAP_DRAW_OPAQUE, 0);
 		}
-
-		m_reel_tilemap[0]->draw(screen, bitmap, cliprect, 0, 0);
-		m_fg_tilemap->draw(screen, bitmap, cliprect, 0, 0);
-
+		else
+		{
+			// White background + 4 center reels behind FG frame borders
+			const rectangle visible1(19*8, 50*8-1, 11*8, 17*8-1);
+			m_reel_tilemap[0]->draw(screen, bitmap, visible1, TILEMAP_DRAW_OPAQUE, 0);
+			// Top-left BONUS mini-icons (Reel 1 behind transparent FG window)
+			m_reel_tilemap[1]->draw(screen, bitmap, cliprect, 0, 0);
+		}
 	}
 
-//  if (m_enable_reg & 0x02)
-//      m_fg_tilemap->draw(screen, bitmap, cliprect, 0, 0);
+	if (m_enable_reg & 0x02)
+		m_fg_tilemap->draw(screen, bitmap, cliprect, 0, 0);
+
+	if ((m_enable_reg & 0x08) && !BIT(m_enable_reg, 7))
+	{
+		// Double-Up flowers (Reel 0 row 1, scrolly=0xB7 -> y=105-136) overlay the opaque FG checkerboard
+		const rectangle visible_dup(10*8, 55*8-1, 13*8+1, 17*8-1);
+		m_reel_tilemap[0]->draw(screen, bitmap, visible_dup, 0, 0);
+
+		// Animated corner & bottom-center mini-reels (Reel 1 & Reel 2) overlay the opaque yellow/grey corner boxes,
+		// clipped strictly to the top (rows 2..5) and bottom (rows 26-29) border bands.
+		const rectangle visible_top(0*8, 64*8-1,  2*8,  6*8-1);
+		const rectangle visible_bot(0*8, 64*8-1, 26*8, 30*8-1);
+		m_reel_tilemap[1]->draw(screen, bitmap, visible_top, 0, 0);
+		m_reel_tilemap[1]->draw(screen, bitmap, visible_bot, 0, 0);
+		m_reel_tilemap[2]->draw(screen, bitmap, visible_top, 0, 0);
+		m_reel_tilemap[2]->draw(screen, bitmap, visible_bot, 0, 0);
+	}
 
 	return 0;
 }
@@ -4885,11 +4930,14 @@ void cmaster_state::amaztsk_map(address_map &map)
 	map(0x0000, 0xcfff).rom().nopw();
 
 	map(0xd000, 0xd7ff).ram().share("nvram");
-
+	map(0xd800, 0xdfff).ram();
 	map(0xd800, 0xd800).rw("oki", FUNC(okim6295_device::read), FUNC(okim6295_device::write));
-	map(0xd900, 0xd900).nopw();
-	map(0xdc00, 0xdd00).nopw();
-	map(0xde00, 0xdf00).nopr();
+	map(0xd900, 0xd900).w(FUNC(cmaster_state::amaztsk_oki_bank_w));
+	// TSK subboard protection latches: ISR 0x69E2 writes DC00/DD00, checks at 0x4D9F/0x9F02/0xAAF8/0x43EB read DE00/DF00 bit 0
+	map(0xdc00, 0xdc00).lw8(NAME([this](uint8_t data) { m_amaztsk_prot[0] = data & 1; }));
+	map(0xdd00, 0xdd00).lw8(NAME([this](uint8_t data) { m_amaztsk_prot[1] = data & 1; }));
+	map(0xde00, 0xde00).lr8(NAME([this]() { return m_amaztsk_prot[0]; }));
+	map(0xdf00, 0xdf00).lr8(NAME([this]() { return m_amaztsk_prot[1]; }));
 
 	map(0xe000, 0xe7ff).ram().w(FUNC(cmaster_state::fg_vidram_w)).share(m_fg_vidram);
 	map(0xe800, 0xefff).ram().w(FUNC(cmaster_state::fg_atrram_w)).share(m_fg_atrram);
@@ -4899,6 +4947,8 @@ void cmaster_state::amaztsk_map(address_map &map)
 	map(0xf400, 0xf5ff).ram().w(FUNC(cmaster_state::reel_ram_w<2>)).share(m_reel_ram[2]);
 	map(0xf600, 0xf7ff).ram();
 
+	// 64-byte column scroll RAMs are mirrored every 64 bytes across their 512-byte windows
+	// (Double-Up writes 0xF84A-0xF879; bottom-center corner reels write 0xFB9D and 0xFD5D)
 	map(0xf800, 0xf83f).mirror(0x1c0).ram().share(m_reel_scroll[0]);
 	map(0xfa00, 0xfa3f).mirror(0x1c0).ram().share(m_reel_scroll[1]);
 	map(0xfc00, 0xfc3f).mirror(0x1c0).ram().share(m_reel_scroll[2]);
@@ -4908,10 +4958,8 @@ void cmaster_state::amaztsk_map(address_map &map)
 void cmaster_state::amaztsk_portmap(address_map &map)
 {
 	amcoe2_portmap(map);
-}
 
-MACHINE_RESET_MEMBER(cmaster_state, amaztsk)
-{
+	map(0x10, 0x10).w(FUNC(cmaster_state::amaztsk_outport0_w));
 }
 
 
@@ -13093,12 +13141,12 @@ static INPUT_PORTS_START( amaztsk )
 	PORT_MODIFY("IN0")
 	PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_UNKNOWN )      PORT_NAME("4")  PORT_CODE(KEYCODE_4_PAD)
 	PORT_BIT( 0x02, IP_ACTIVE_LOW, IPT_UNKNOWN )      PORT_NAME("5")  PORT_CODE(KEYCODE_5_PAD)
-	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_POKER_HOLD2 ) PORT_NAME("Stop 2 / Bet 2 / Big")   // bet 2 big
-	PORT_BIT( 0x08, IP_ACTIVE_LOW, IPT_POKER_HOLD4 ) PORT_NAME("Stop 4 / Bet 4 / D-UP")  // bet 4 dup
-	PORT_BIT( 0x10, IP_ACTIVE_LOW, IPT_POKER_HOLD1 ) PORT_NAME("Stop 1 / Bet 1 / Take")  // bet 1 take
-	PORT_BIT( 0x20, IP_ACTIVE_LOW, IPT_GAMBLE_BET )  PORT_NAME("Stop All / Bet All")     // bet general
-	PORT_BIT( 0x40, IP_ACTIVE_LOW, IPT_POKER_HOLD3 ) PORT_NAME("Stop 3 / Bet 3 / Small") // bet 3 small
-	PORT_BIT( 0x80, IP_ACTIVE_LOW, IPT_START1 )      PORT_NAME("Start")  PORT_CODE(KEYCODE_N)
+	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_POKER_HOLD2 )  PORT_NAME("Stop 2 / Bet 2 / Big")   // bet 2 big
+	PORT_BIT( 0x08, IP_ACTIVE_LOW, IPT_POKER_HOLD4 )  PORT_NAME("Stop 4 / Bet 4 / D-UP")  // bet 4 dup
+	PORT_BIT( 0x10, IP_ACTIVE_LOW, IPT_POKER_HOLD1 )  PORT_NAME("Stop 1 / Bet 1 / Take")  // bet 1 take
+	PORT_BIT( 0x20, IP_ACTIVE_LOW, IPT_GAMBLE_BET )   PORT_NAME("Stop All / Bet All")     // bet general
+	PORT_BIT( 0x40, IP_ACTIVE_LOW, IPT_POKER_HOLD3 )  PORT_NAME("Stop 3 / Bet 3 / Small") // bet 3 small
+	PORT_BIT( 0x80, IP_ACTIVE_LOW, IPT_START1 )       PORT_NAME("Start")  PORT_CODE(KEYCODE_N)
 
 	PORT_MODIFY( "IN2")
 	PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_UNKNOWN )
@@ -13111,15 +13159,15 @@ static INPUT_PORTS_START( amaztsk )
 	PORT_BIT( 0x80, IP_ACTIVE_LOW, IPT_GAMBLE_BOOK ) PORT_NAME("Stats")  // DSW4-1 must be on to access account menu
 
 	PORT_MODIFY("DSW1")
-	PORT_DIPNAME( 0x01, 0x01, DEF_STR( Unknown ) )    PORT_DIPLOCATION("DSW1:1")
-	PORT_DIPSETTING(    0x01, DEF_STR( Off ) )
-	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
-	PORT_DIPNAME( 0x02, 0x02, DEF_STR( Unknown ) )    PORT_DIPLOCATION("DSW1:2")
-	PORT_DIPSETTING(    0x02, DEF_STR( Off ) )
-	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
-	PORT_DIPNAME( 0x04, 0x04, DEF_STR( Unknown ) )    PORT_DIPLOCATION("DSW1:3")
-	PORT_DIPSETTING(    0x04, DEF_STR( Off ) )
-	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
+	PORT_DIPNAME( 0x07, 0x07, "Main Game Payout Rate" )    PORT_DIPLOCATION("DSW1:1,2,3")
+	PORT_DIPSETTING(    0x07, "90%" )
+	PORT_DIPSETTING(    0x06, "88%" )
+	PORT_DIPSETTING(    0x05, "86%" )
+	PORT_DIPSETTING(    0x04, "84%" )
+	PORT_DIPSETTING(    0x03, "82%" )
+	PORT_DIPSETTING(    0x02, "80%" )
+	PORT_DIPSETTING(    0x01, "78%" )
+	PORT_DIPSETTING(    0x00, "75%" )
 	PORT_DIPNAME( 0x08, 0x08, DEF_STR( Unknown ) )    PORT_DIPLOCATION("DSW1:4")
 	PORT_DIPSETTING(    0x08, DEF_STR( Off ) )
 	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
@@ -17531,15 +17579,15 @@ void cmaster_state::amaztsk(machine_config &config)
 
 	m_gfxdecode->set_info(gfx_nfm);
 
-	m_palette->set_entries(512);
 	m_palette->set_init(FUNC(cmaster_state::nfm_palette));
-
-	MCFG_MACHINE_RESET_OVERRIDE(cmaster_state, amaztsk)
+	m_palette->set_entries(512);
 
 	OKIM6295(config, "oki", OKI_CLOCK, okim6295_device::PIN7_HIGH).add_route(ALL_OUTPUTS, "mono", 1.0);  // clock frequency & pin 7 not verified
 
 	MCFG_VIDEO_START_OVERRIDE(cmaster_state, amaztsk)
+	MCFG_MACHINE_RESET_OVERRIDE(cmaster_state, amaztsk)
 	subdevice<screen_device>("screen")->set_screen_update(FUNC(cmaster_state::screen_update_amaztsk));
+	subdevice<screen_device>("screen")->screen_vblank().set([this](int state) { if (state) m_maincpu->set_input_line(0, ASSERT_LINE); });
 }
 
 void unkch_state::vblank_irq(int state)
@@ -36090,7 +36138,7 @@ GAME( 2006, noved,       nfb96,    amcoe2,   nfb96bl,   cmaster_state,  init_nov
 
 GAME( 2003, nfm,         0,        nfm,      nfm,       cmaster_state,  empty_init,     ROT0, "Ming-Yang Electronic / TSK", "Fruit Bonus 2002 (Ming-Yang Electronic / TSK, vFB02-07A)",    MACHINE_NOT_WORKING ) // vFB02-07A "Copyright By Ms. Liu Orchis 2003/03/06", needs correct PROM and USER1 regions decode
 GAME( 2003, nfma,        nfm,      nfm,      nfm,       cmaster_state,  empty_init,     ROT0, "Ming-Yang Electronic / TSK", "Fruit Bonus 2002 (Ming-Yang Electronic / TSK, vFB02-01A)",    MACHINE_NOT_WORKING ) // vFB02-01A "Copyright By Ms. Liu Orchis 2003/03/06", needs correct PROM and USER1 regions decode
-GAME( 2006, amaztsk,     0,        amaztsk,  amaztsk,   cmaster_state,  init_tsk<0xba>, ROT0, "Ming-Yang Electronic / TSK", "Amazonia (Ming-Yang Electronic / TSK)",                       MACHINE_NOT_WORKING | MACHINE_NO_SOUND | MACHINE_IMPERFECT_GRAPHICS ) // resets when starting reels, reels don't show, inputs need fixing, no sound
+GAME( 2006, amaztsk,     0,        amaztsk,  amaztsk,   cmaster_state,  init_tsk<0xba>, ROT0, "Ming-Yang Electronic / TSK", "Super Amazonia (Ming-Yang Electronic / TSK)",                 0 )
 GAME( 2006, halltsk,     0,        nfm,      nfm,       cmaster_state,  init_tsk<0x71>, ROT0, "Ming-Yang Electronic / TSK", "Halloween (Ming-Yang Electronic / TSK, version 1.0)",         MACHINE_NOT_WORKING | MACHINE_NO_SOUND | MACHINE_IMPERFECT_GRAPHICS ) // resets when starting reels, reels don't show, inputs need fixing, no sound
 
 
