@@ -1205,6 +1205,7 @@ public:
 	void pk5_07sb(machine_config &config) ATTR_COLD;
 	void jokerush(machine_config &config) ATTR_COLD;
 	void goldpnew(machine_config &config) ATTR_COLD;
+	void jumboch2(machine_config &config) ATTR_COLD;
 
 	void init_vkdlswwh() ATTR_COLD;
 	void init_icp1db() ATTR_COLD;
@@ -1244,6 +1245,7 @@ public:
 	void init_pk5sb() ATTR_COLD;
 	void init_jokerush() ATTR_COLD;
 	void init_gldpnw() ATTR_COLD;
+	void init_jumboch2() ATTR_COLD;
 
 protected:
 	virtual void video_start() override ATTR_COLD;
@@ -1343,6 +1345,7 @@ private:
 	void pk5_07sb_map(address_map &map) ATTR_COLD;
 	void jokerush_map(address_map &map) ATTR_COLD;
 	void goldpnew_map(address_map &map) ATTR_COLD;
+	void jumboch2_map(address_map &map) ATTR_COLD;
 
 	optional_device<ticket_dispenser_device> m_hopper;
 	optional_device<ay8910_device> m_ay8910;
@@ -2518,6 +2521,14 @@ void goldnpkr_state::goldpnew_map(address_map &map)
 
 	map(0x4000, 0x7fff).rom().region("maincpu", 0x0000);
 	map(0xc000, 0xffff).rom().region("maincpu", 0x4000);
+}
+
+void goldnpkr_state::jumboch2_map(address_map &map)
+{
+	common_io_map(map);
+
+	map(0x0000, 0x07ff).ram().share("nvram");
+	map(0x8000, 0xffff).rom();
 }
 
 
@@ -6320,6 +6331,17 @@ static const gfx_layout fixedtilelayout =
 	8*8
 };
 
+static const gfx_layout jumboch2_layout =
+{
+	8, 8,
+	RGN_FRAC(1,1),
+	4,
+	{ 0, 1, 2, 3 },
+	{ 4, 0, 12, 8, 20, 16, 28, 24 },
+	{ 0*32, 1*32, 2*32, 3*32, 4*32, 5*32, 6*32, 7*32 },
+	8*32
+};
+
 
 /**************************************************
 *           Graphics Decode Information           *
@@ -6396,6 +6418,10 @@ static GFXDECODE_START( gfx_smb_be4k )
 	GFXDECODE_ENTRY( "gfx2", 0, fixedtilelayout, 0, 16 )  // cards
 	GFXDECODE_ENTRY( "gfx3", 0, fixedtilelayout, 0, 16 )  // empty
 	GFXDECODE_ENTRY( "gfx4", 0, fixedtilelayout, 0, 16 )  // fruits & backcards
+GFXDECODE_END
+
+static GFXDECODE_START( gfx_jumboch2 )
+	GFXDECODE_ENTRY( "gfx1", 0, jumboch2_layout, 0, 32 )
 GFXDECODE_END
 
 
@@ -7000,8 +7026,8 @@ void goldnpkr_state::goldpnew(machine_config &config)
 	G65SC02(config.replace(), m_maincpu, 20_MHz_XTAL / 16);  // 1.25 MHz (CMD G65SC02P-2 on KD003)
 	m_maincpu->set_addrmap(AS_PROGRAM, &goldnpkr_state::goldpnew_map);
 
-//	m_pia[0]->readpa_handler().set(FUNC(goldnpkr_state::pottnpkr_mux_port_r));
-//	m_pia[0]->writepa_handler().set(FUNC(goldnpkr_state::mux_port_w));
+//  m_pia[0]->readpa_handler().set(FUNC(goldnpkr_state::pottnpkr_mux_port_r));
+//  m_pia[0]->writepa_handler().set(FUNC(goldnpkr_state::mux_port_w));
 	m_pia[0]->ca2_handler().set_nop();
 	m_pia[1]->writepa_handler().remove();
 
@@ -7013,6 +7039,7 @@ void goldnpkr_state::goldpnew(machine_config &config)
 	SPEAKER(config, "mono").front_center();
 	SN76489A(config, m_snsnd, 20_MHz_XTAL / 8).add_route(ALL_OUTPUTS, "mono", 0.50);
 }
+
 
 void goldnpkr_state::unkicpf40(machine_config &config)
 {
@@ -7197,6 +7224,20 @@ void goldnpkr_state::unkdep(machine_config &config)
 	dash_a37(config);
 
 	m_maincpu->set_addrmap(AS_PROGRAM, &goldnpkr_state::unkdep_map);
+}
+
+
+void goldnpkr_state::jumboch2(machine_config &config)
+{
+	goldnpkr_base(config);
+
+	// basic machine hardware
+	m_maincpu->set_addrmap(AS_PROGRAM, &goldnpkr_state::jumboch2_map);
+	m_pia[1]->writepa_handler().remove();
+
+	// video hardware
+	m_gfxdecode->set_info(gfx_jumboch2);
+	m_palette->set_entries(512);
 }
 
 
@@ -16511,6 +16552,42 @@ ROM_START( goldpnew )
 	ROM_LOAD( "tbp24s10n.7d",       0x0000, 0x0100, BAD_DUMP CRC(7f31066b) SHA1(15420780ec6b2870fc4539ec3afe4f0c58eedf12) )
 ROM_END
 
+/*
+  Jumbo Chance II
+  2012.
+
+  PCB etched "JP-2".
+  Sticker on board: "ORIGINAL / JUMBO II / CHANCE 04A6".
+
+  Hardware specs (from PCB picture inspection):
+
+  - CPU:          1x Rockwell R6502AP (R6502-13) @ U12.
+  - Video CRTC:   1x 6845 @ U24.
+  - I/O:          2x 6821 PIAs @ U17, U23.
+  - Custom/PLD:   1x Altera EPM series CPLD (DIL-40, stickered "JUMBO II / CHANCE 04A6") @ U30.
+  - PRG ROM:      1x 27C512 (labeled "5.0A") @ U29.
+  - GFX ROM:      1x 27C256 (labeled "0") @ U49.
+  - Bipolar PROM: 1x 82S129 / equivalent @ U17 (or U28).
+  - XTAL:         1x 10.000 MHz @ Y1.
+  - DIP switches: 2x 8-DIP switch banks (DSW1, DSW2; DSW3 unpopulated).
+
+  Program ROM is encrypted/scrambled through the Altera EPM CPLD (@ U30), which handles
+  dynamic opcode/data decryption and bankswitching via memory mapped registers.
+
+  Graphics are packed in 4bpp instead of the common 3bpp.
+
+*/
+ROM_START( jumboch2 )
+	ROM_REGION( 0x10000, "maincpu", 0 )
+	ROM_LOAD( "5.0a.u29", 0x00000, 0x10000, CRC(49ce6563) SHA1(0b96797df37fb4815d2e2f485311c8c2c1218bdf) )
+
+	ROM_REGION( 0x8000, "gfx1", 0 )
+	ROM_LOAD( "0.u49",    0x0000, 0x8000, CRC(5dff031c) SHA1(109043c3610f6e621a0e26e30e510449be3ffc4c) )
+
+	ROM_REGION( 0x0200, "proms", 0 )
+	ROM_LOAD( "prom.u17", 0x0000, 0x0200, CRC(b06dc8f6) SHA1(90b1240bdf4e3d033190cdfc509c23653392769f) )
+ROM_END
+
 
 /*********************************************
 *                Driver Init                 *
@@ -17321,7 +17398,13 @@ void goldnpkr_state::init_gldpnw()
 	}
 }
 
+void goldnpkr_state::init_jumboch2()
+{
+	// needs program decryption
 
+}
+
+	
 } // anonymous namespace
 
 
@@ -17616,3 +17699,5 @@ GAMEL( 198?, pk5_07sb,  goldnpkr, pk5_07sb, pk5_07sb, goldnpkr_state, init_pk5sb
 GAMEL( 198?, jokerush,  0,        jokerush, goldnpkr, goldnpkr_state, init_jokerush, ROT0,   "<unknown>",                "Joker Rush!! (SMH-803-J)",                0,                layout_goldnpkr )  // no lamps. layout for clickable controls only.
 
 GAME(  2012, goldpnew,  goldnpkr, goldpnew, goldpnew, goldnpkr_state, init_gldpnw,   ROT0,   "PAN Electronics",          "Golden Poker Double Up (PAN Electronics)",  MACHINE_NOT_WORKING )
+
+GAME(  2012, jumboch2,  0,        jumboch2, goldnpkr, goldnpkr_state, init_jumboch2, ROT0,   "<unknown>",                "Jumbo Chance II",                           MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
