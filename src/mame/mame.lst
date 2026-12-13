@@ -35370,6 +35370,7 @@ pc88va2
 @source:nec/pc9801.cpp
 pc9801
 pc9801bx2
+pc9801da
 pc9801dx
 pc9801f
 pc9801fs
@@ -35392,10 +35393,12 @@ pc486se
 pc486mu
 
 @source:nec/pc9821.cpp
+pc9801bx4
 pc9821
 pc9821ap2
 pc9821as
 pc9821ce
+pc9821cx2
 pc9821cx3
 pc9821nr15
 pc9821nr166
