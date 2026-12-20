@@ -32,8 +32,6 @@ protected:
 	// device-level overrides
 	virtual void device_start() override ATTR_COLD;
 
-	void set_mirror(uint8_t nt);
-
 	// CHR-RAM smaller than 8 KiB (2 or 4 KiB on these boards) is mirrored
 	int chr_ram_bank(int bank) const { return bank & ((get_vram_size() >> 10) - 1); }
 
@@ -105,48 +103,34 @@ private:
 };
 
 
-// ======================> nes_waixing_f_device
+// ======================> nes_xianfeng_device
 
-class nes_waixing_f_device : public nes_txrom_device
+class nes_xianfeng_device : public nes_txrom_device
 {
 public:
 	// construction/destruction
-	nes_waixing_f_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	nes_xianfeng_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	virtual u8 read_l(offs_t offset) override;
 	virtual void write_l(offs_t offset, u8 data) override;
 
 protected:
-	// construction/destruction
-	nes_waixing_f_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock);
+	virtual void prg_cb(int start, int bank) override;
 };
 
 
-// ======================> nes_waixing_f1_device
+// ======================> nes_waixing_fs309_device
 
-class nes_waixing_f1_device : public nes_waixing_f_device
+class nes_waixing_fs309_device : public nes_txrom_device
 {
 public:
 	// construction/destruction
-	nes_waixing_f1_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	nes_waixing_fs309_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
-protected:
-	virtual void set_chr(uint8_t chr, int chr_base, int chr_mask) override;
-};
-
-
-// ======================> nes_waixing_g_device
-
-class nes_waixing_g_device : public nes_waixing_a_device
-{
-public:
-	// construction/destruction
-	nes_waixing_g_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
-
-	virtual void write_h(offs_t offset, uint8_t data) override;
-	virtual void chr_cb(int start, int bank, int source) override;
-
-	virtual void pcb_reset() override;
+	virtual u8 read_l(offs_t offset) override;
+	virtual void write_l(offs_t offset, u8 data) override;
+	virtual u8 read_m(offs_t offset) override;
+	virtual void write_m(offs_t offset, u8 data) override;
 
 protected:
 	virtual void set_chr(uint8_t chr, int chr_base, int chr_mask) override;
@@ -168,18 +152,6 @@ public:
 
 protected:
 	nes_waixing_h_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, uint32_t clock);
-};
-
-
-// ======================> nes_waixing_i_device
-
-class nes_waixing_i_device : public nes_waixing_a_device
-{
-public:
-	// construction/destruction
-	nes_waixing_i_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
-
-	// still to emulate this variant
 };
 
 
@@ -227,13 +199,13 @@ private:
 };
 
 
-// ======================> nes_waixing_sec_device
+// ======================> nes_waixing_t9552_device
 
-class nes_waixing_sec_device : public nes_txrom_device
+class nes_waixing_t9552_device : public nes_txrom_device
 {
 public:
 	// construction/destruction
-	nes_waixing_sec_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
+	nes_waixing_t9552_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
 
 	virtual void write_l(offs_t offset, uint8_t data) override;
 	virtual void prg_cb(int start, int bank) override;
@@ -245,7 +217,8 @@ protected:
 	// device-level overrides
 	virtual void device_start() override ATTR_COLD;
 
-	uint8_t m_reg;
+private:
+	uint8_t m_reg;		// $5000
 };
 
 
@@ -450,15 +423,17 @@ private:
 };
 
 
-// ======================> nes_waixing_dq8_device
+// ======================> nes_waixing_fw01_device
 
-class nes_waixing_dq8_device : public nes_nrom_device
+class nes_waixing_fw01_device : public nes_nrom_device
 {
 public:
 	// construction/destruction
-	nes_waixing_dq8_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
+	nes_waixing_fw01_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
 
 	virtual void write_h(offs_t offset, uint8_t data) override;
+
+	virtual void pcb_reset() override;
 };
 
 
@@ -506,21 +481,19 @@ DECLARE_DEVICE_TYPE(NES_WAIXING_B,     nes_waixing_b_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_C,     nes_waixing_c_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_D,     nes_waixing_d_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_E,     nes_waixing_e_device)
-DECLARE_DEVICE_TYPE(NES_WAIXING_F,     nes_waixing_f_device)
-DECLARE_DEVICE_TYPE(NES_WAIXING_F1,    nes_waixing_f1_device)
-DECLARE_DEVICE_TYPE(NES_WAIXING_G,     nes_waixing_g_device)
+DECLARE_DEVICE_TYPE(NES_XIANFENG,      nes_xianfeng_device)
+DECLARE_DEVICE_TYPE(NES_WAIXING_FS309, nes_waixing_fs309_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_H,     nes_waixing_h_device)
-DECLARE_DEVICE_TYPE(NES_WAIXING_I,     nes_waixing_i_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_J,     nes_waixing_j_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_SH2,   nes_waixing_sh2_device)
-DECLARE_DEVICE_TYPE(NES_WAIXING_SEC,   nes_waixing_sec_device)
+DECLARE_DEVICE_TYPE(NES_WAIXING_T9552, nes_waixing_t9552_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_SGZLZ, nes_waixing_sgzlz_device)
 DECLARE_DEVICE_TYPE(NES_YANCHENG_CY2000_3,    nes_cy2000_3_device)
 DECLARE_DEVICE_TYPE(NES_YANCHENG_CY2000_3_EE, nes_cy2000_3_ee_device)
 DECLARE_DEVICE_TYPE(NES_YANCHENG_YC0309,      nes_yc0309_device)
 DECLARE_DEVICE_TYPE(NES_YANCHENG_YC0309_EE,   nes_yc0309_ee_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_WXZS,  nes_waixing_wxzs_device)
-DECLARE_DEVICE_TYPE(NES_WAIXING_DQ8,   nes_waixing_dq8_device)
+DECLARE_DEVICE_TYPE(NES_WAIXING_FW01,  nes_waixing_fw01_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_WXZS2, nes_waixing_wxzs2_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_FS304, nes_waixing_fs304_device)
 DECLARE_DEVICE_TYPE(NES_WAIXING_FS005, nes_8025_fs005_device)
