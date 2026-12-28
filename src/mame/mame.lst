@@ -34130,6 +34130,9 @@ sshota
 @source:modelracing/subhuntr.cpp
 subhuntr
 
+@source:monroe/oc8820.cpp
+oc8820
+
 @source:moog/memorymoog.cpp
 memorymoog
 
@@ -45828,6 +45831,7 @@ victor6b
 
 @source:subsino/subsino_kr_h8.cpp
 coolbi
+formosa
 modcart
 
 @source:subsino/subsino2.cpp
